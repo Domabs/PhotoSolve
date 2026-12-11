@@ -1,0 +1,15 @@
+{
+  "name": "photosolve-proxy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env index.mjs",
+    "db:init": "/usr/local/mysql/bin/mysql --user=root --password < db/schema.sql"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "mysql2": "^3.14.0"
+  }
+}
