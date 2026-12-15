@@ -1,17 +1,10 @@
-/// Cleans text for display without changing the original sent to the API.
+/// API에서 받아온 풀이 깔끔하게 정리함
 class DisplayTextFormatter {
   const DisplayTextFormatter._();
 
   static String format(String value) {
-    var text = value;
-    // Some OCR/API responses arrive with JSON escapes applied more than once.
-    for (var pass = 0; pass < 3; pass++) {
-      final decoded = _decodeEscapes(text);
-      if (decoded == text) break;
-      text = decoded;
-    }
 
-    text = text
+    var text = value
         .replaceAll('\r\n', '\n')
         .replaceAll('\r', '\n')
         .replaceAll('\u00a0', ' ')
@@ -34,53 +27,5 @@ class DisplayTextFormatter {
       }
     }
     return cleanedLines.join('\n').trim();
-  }
-
-  static String _decodeEscapes(String value) {
-    final output = StringBuffer();
-    for (var index = 0; index < value.length; index++) {
-      final current = value[index];
-      if (current != r'\' || index + 1 >= value.length) {
-        output.write(current);
-        continue;
-      }
-
-      final next = value[index + 1];
-      switch (next) {
-        case 'n':
-        case 'r':
-        case 'f':
-        case 'v':
-          output.write('\n');
-          index++;
-        case 't':
-          output.write(' ');
-          index++;
-        case 'b':
-          index++;
-        case r'\':
-        case '"':
-        case "'":
-        case '/':
-          output.write(next);
-          index++;
-        case 'u':
-          if (index + 5 < value.length) {
-            final codeUnit = int.tryParse(
-              value.substring(index + 2, index + 6),
-              radix: 16,
-            );
-            if (codeUnit != null) {
-              output.writeCharCode(codeUnit);
-              index += 5;
-              break;
-            }
-          }
-          output.write(current);
-        default:
-          output.write(current);
-      }
-    }
-    return output.toString();
   }
 }

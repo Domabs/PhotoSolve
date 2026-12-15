@@ -41,6 +41,8 @@ const pool = mysql.createPool({
 });
 
 let questionKeywordsReady;
+// 기존 DB에 문제 검색 키워드 컬럼이 없으면 추가
+// 기존 DB에는 키워드 컬럼 없어서 추가 한 함수임
 async function ensureQuestionKeywordsColumn() {
   if (!questionKeywordsReady) {
     questionKeywordsReady = (async () => {
@@ -55,6 +57,7 @@ async function ensureQuestionKeywordsColumn() {
 }
 
 let categoryOrderReady;
+// 기존 DB에 카테고리 정렬 순서 컬럼이 없으면 추가하고 초기 순서 채움
 async function ensureCategoryOrderColumn() {
   if (!categoryOrderReady) {
     categoryOrderReady = (async () => {
@@ -76,6 +79,7 @@ async function ensureCategoryOrderColumn() {
   return categoryOrderReady;
 }
 
+// 카테고리를 저장된 순서대로 조회
 async function listCategories() {
   const [categories] = await pool.query(
     'SELECT id, name, is_default AS isDefault, created_at AS createdAt FROM categories ORDER BY sort_order ASC, id ASC',
@@ -83,6 +87,7 @@ async function listCategories() {
   return categories;
 }
 
+// 상태 코드와 JSON 데이터를 HTTP 응답으로 보냄
 function sendJson(response, status, payload) {
   response.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -91,6 +96,7 @@ function sendJson(response, status, payload) {
   response.end(JSON.stringify(payload));
 }
 
+// 요청 본문 크기를 제한하면서 JSON으로 읽음
 async function readJson(request) {
   const chunks = [];
   let size = 0;
@@ -112,6 +118,7 @@ async function readJson(request) {
   }
 }
 
+// Base64 이미지의 형식과 용량을 확인한 뒤 바이트 데이터로 변환함
 function parseImage(body) {
   const image = typeof body?.image === 'string' ? body.image : '';
   const mimeType = typeof body?.mimeType === 'string'
@@ -136,6 +143,7 @@ function parseImage(body) {
   return { bytes, mimeType };
 }
 
+// 문제+카테고리+풀이 조인 조회
 async function readQuestion(id, executor = pool) {
   const [rows] = await executor.execute(
     `SELECT q.id, q.category_id AS categoryId, c.name AS categoryName,
@@ -150,6 +158,7 @@ async function readQuestion(id, executor = pool) {
   return rows[0] ?? null;
 }
 
+// ID로 카테고리 한 건을 조회
 async function readCategory(id) {
   const [rows] = await pool.execute(
     'SELECT id, name, is_default AS isDefault, created_at AS createdAt FROM categories WHERE id = ?',
@@ -158,7 +167,8 @@ async function readCategory(id) {
   return rows[0] ?? null;
 }
 
-async function askModel(image, mimeType) {
+// 이미지를 OpenAI 비전 API에 보내고 풀이 텍스트를 반환
+async function askModel(image, mimeType, prompt = '') {
   if (!apiKey || !model) {
     const error = new Error('서버에 OPENAI_API_KEY와 OPENAI_MODEL을 설정해 주세요.');
     error.status = 503;
@@ -172,12 +182,13 @@ async function askModel(image, mimeType) {
     },
     body: JSON.stringify({
       model,
-      instructions: '사진 속 문제를 한국어로 정확하고 간결하게 풀어 줘. 문제에 필요한 조건만 짧게 짚고 답과 풀이를 자연스러운 문장으로 설명해. “문제:”, “정답:”, “풀이:”, “해석:” 같은 항목 제목이나 마크다운 기호(굵은 글씨, 제목, 코드 표시)는 쓰지 마. 인사나 불필요한 안내 문구 없이 바로 내용부터 시작해. 수식과 조건은 빠뜨리지 말고, 사진이 흐리거나 읽기 어려우면 추측하지 말고 그 부분을 밝혀 줘. 만약 문제가 풀려 있는 상태라면, 푼 문제의 정답을 확인하고 틀렸을시 왜 틀렸는지 설명하고 해답을 줘.',
+      instructions: '사진 속 문제를 정확히 풀이해. 사용자의 추가 요청이 있으면 풀이 방식과 설명 수준에 반영해. 사진에서 읽을 수 없는 내용은 추측하지 말고 밝혀 줘. 별도 요청이 없으면 한국어로 자연스럽게 답하고, 인사나 불필요한 안내, 마크다운 강조 기호는 넣지 마. 수식은 인라인은 \\(...\\), 별도 줄 수식은 \\[...\\] 형식으로 감싸. 이미 풀려 있는 문제라면 정답을 확인하고 틀린 부분과 이유를 설명해.',
 
       input: [{
         role: 'user',
         content: [
           { type: 'input_text', text: '사진에서 확인되는 내용만 바탕으로 자연스럽게 풀이해 줘.' },
+          ...(prompt ? [{ type: 'input_text', text: `사용자의 추가 풀이 요청: ${prompt}` }] : []),
           {
             type: 'input_image',
             image_url: `data:${mimeType};base64,${image.toString('base64')}`,
@@ -211,6 +222,7 @@ async function askModel(image, mimeType) {
   return solution;
 }
 
+// [이미지 파일 + 문제 + 풀이]함께 저장
 async function saveQuestion({ imageBytes, mimeType, explanation, keywords, categoryId }) {
   const filename = `${randomUUID()}.${imageExtensions[mimeType]}`;
   const relativeImagePath = `/uploads/${filename}`;
@@ -254,10 +266,12 @@ async function saveQuestion({ imageBytes, mimeType, explanation, keywords, categ
   }
 }
 
+// Health, 이미지, 카테고리, 문제, 풀이 API 요청을 경로와 HTTP 메서드별로 처리
 async function handleRequest(request, response) {
   const url = new URL(request.url, `http://${request.headers.host ?? 'localhost'}`);
   const pathname = url.pathname;
 
+  // 서버, DB 연결 상태와 API 설정 여부를 확인함
   if (request.method === 'GET' && pathname === '/health') {
     let dbConnected = false;
     try {
@@ -271,6 +285,7 @@ async function handleRequest(request, response) {
     });
   }
 
+  // 저장된 문제 이미지를 파일명 검사 후 반환
   if (request.method === 'GET' && pathname.startsWith('/uploads/')) {
     const filename = path.basename(pathname);
     if (!/^[0-9a-f-]+\.(jpg|png|webp|gif)$/i.test(filename)) {
@@ -290,12 +305,14 @@ async function handleRequest(request, response) {
     }
   }
 
+  // 카테고리 목록을 정렬 순서대로 반환
   if (request.method === 'GET' && pathname === '/categories') {
     await ensureCategoryOrderColumn();
     const categories = await listCategories();
     return sendJson(response, 200, { categories });
   }
 
+  // 카테고리 순서를 검증하고 트랜잭션으로 저장
   if (request.method === 'PUT' && pathname === '/categories/order') {
     await ensureCategoryOrderColumn();
     const body = await readJson(request);
@@ -328,6 +345,7 @@ async function handleRequest(request, response) {
     return sendJson(response, 200, { categories: await listCategories() });
   }
 
+  // 카테고리 ID 경로의 수정·삭제 요청을 처리
   const categoryMatch = pathname.match(/^\/categories\/(\d+)$/);
   if (categoryMatch && request.method === 'PATCH') {
     const id = Number(categoryMatch[1]);
@@ -349,6 +367,8 @@ async function handleRequest(request, response) {
     if (!result.affectedRows) return sendJson(response, 404, { error: '카테고리를 찾을 수 없어요.' });
     return sendJson(response, 200, { deleted: true });
   }
+
+  // 새 카테고리 추가 (마지막에)
   if (request.method === 'POST' && pathname === '/categories') {
     await ensureCategoryOrderColumn();
     const body = await readJson(request);
@@ -366,6 +386,7 @@ async function handleRequest(request, response) {
     }
   }
 
+  // 카테고리별로 문제 목록을 조회
   if (request.method === 'GET' && pathname === '/questions') {
     await ensureQuestionKeywordsColumn();
     const rawCategoryId = url.searchParams.get('categoryId');
@@ -388,13 +409,22 @@ async function handleRequest(request, response) {
     return sendJson(response, 200, { questions });
   }
 
+  // 이미지를 API로 전달하고 AI 풀이 반환
   if (request.method === 'POST' && pathname === '/solve') {
     const body = await readJson(request);
     const { bytes, mimeType } = parseImage(body);
-    const solution = await askModel(bytes, mimeType);
+    if (body?.prompt !== undefined && typeof body.prompt !== 'string') {
+      return sendJson(response, 400, { error: '추가 풀이 요청은 글자로 입력해 주세요.' });
+    }
+    const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
+    if (prompt.length > 1000) {
+      return sendJson(response, 400, { error: '추가 풀이 요청은 1,000자 이내로 입력해 주세요.' });
+    }
+    const solution = await askModel(bytes, mimeType, prompt);
     return sendJson(response, 200, { solution });
   }
 
+  // 새 문재로 저장 [사진, 풀이, 키워드, 카테고리]
   if (request.method === 'POST' && pathname === '/questions') {
     await ensureQuestionKeywordsColumn();
     const body = await readJson(request);
@@ -411,6 +441,7 @@ async function handleRequest(request, response) {
     return sendJson(response, 201, { question });
   }
 
+  // 문제 조회, 수정, 삭제 처리
   const questionMatch = pathname.match(/^\/questions\/(\d+)$/);
   if (questionMatch && request.method === 'GET') {
     await ensureQuestionKeywordsColumn();
@@ -497,6 +528,7 @@ async function handleRequest(request, response) {
   return sendJson(response, 404, { error: 'Not found.' });
 }
 
+// 오류처리
 const server = createServer((request, response) => {
   void handleRequest(request, response).catch((error) => {
     console.error('Request failed:', error.code ?? error.name ?? 'Error');

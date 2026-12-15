@@ -101,26 +101,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .85),
-                        borderRadius: BorderRadius.circular(17),
+
+
+
+                      child: const Row(
+                        children: [
+                          Icon(Icons.lightbulb_rounded, color: AppColors.green, size: 26),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '시작하기',
+                              style: TextStyle(
+                                color: AppColors.ink,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 23,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      child: const Icon(
-                        Icons.document_scanner_rounded,
-                        color: AppColors.green,
-                        size: 27,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      '시작하기',
-                      style: TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink,
-                      ),
+
+
+
                     ),
                     const SizedBox(height: 20),
                     SizedBox(

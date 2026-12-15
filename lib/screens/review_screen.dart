@@ -23,7 +23,14 @@ class ReviewScreen extends StatefulWidget {
 }
 
 class _ReviewScreenState extends State<ReviewScreen> {
+  final _promptController = TextEditingController();
   bool _loading = false;
+
+  @override
+  void dispose() {
+    _promptController.dispose();
+    super.dispose();
+  }
 
   Future<void> _solve() async {
     setState(() => _loading = true);
@@ -31,6 +38,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
       final solution = await SolveService().solveImage(
         imagePath: widget.imagePath,
         mimeType: widget.mimeType,
+        prompt: _promptController.text.trim(),
       );
       if (!mounted) return;
 
@@ -77,21 +85,32 @@ class _ReviewScreenState extends State<ReviewScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 22),
+
+          const SizedBox(height: 9),
           const Text(
-            '사진을 확인해 주세요',
+            '요청 사항을 입력해주세요',
             style: TextStyle(
               fontSize: 21,
               color: AppColors.ink,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 7),
-          const Text(
-            '문제가 선명하게 보이면 사진으로 풀이할 수 있어요.',
-            style: TextStyle(color: Color(0xFF718078), height: 1.5),
-          ),
+
           const SizedBox(height: 18),
+          TextField(
+            controller: _promptController,
+            enabled: !_loading,
+            minLines: 2,
+            maxLines: 4,
+            maxLength: 1000,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: '요청 사항',
+              alignLabelWithHint: true,
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
           SizedBox(
             height: 54,
             child: FilledButton.icon(

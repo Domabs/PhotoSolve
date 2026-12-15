@@ -96,48 +96,59 @@ class _QuestionListScreenState extends State<QuestionListScreen> {
     body: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: TextField(
-            onChanged: (value) => setState(() => _searchTerm = value),
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: '키워드로 문제 검색',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _searchTerm.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: '검색어 지우기',
-                      onPressed: () => setState(() => _searchTerm = ''),
-                      icon: const Icon(Icons.close),
-                    ),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 58,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ChoiceChip(
-                label: const Text('전체'),
-                selected: _selectedCategoryId == null,
-                onSelected: (_) => _selectCategory(null),
+              Expanded(
+                flex: 2,
+                child: DropdownButtonFormField<int?>(
+                  initialValue: _selectedCategoryId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: '카테고리',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('전체'),
+                    ),
+                    ..._categories.map(
+                      (category) => DropdownMenuItem<int?>(
+                        value: category.id,
+                        child: Text(category.name),
+                      ),
+                    ),
+                  ],
+                  onChanged: _selectCategory,
+                ),
               ),
-              const SizedBox(width: 8),
-              ..._categories.map(
-                (category) => Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(category.name),
-                    selected: _selectedCategoryId == category.id,
-                    onSelected: (_) => _selectCategory(category.id),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  onChanged: (value) => setState(() => _searchTerm = value),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    labelText: '키워드 검색',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchTerm.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '검색어 지우기',
+                            onPressed: () => setState(() => _searchTerm = ''),
+                            icon: const Icon(Icons.close),
+                          ),
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
                   ),
                 ),
               ),
@@ -164,7 +175,9 @@ class _QuestionListScreenState extends State<QuestionListScreen> {
     final visibleQuestions = query.isEmpty
         ? _questions
         : _questions
-              .where((question) => question.keywords.toLowerCase().contains(query))
+              .where(
+                (question) => question.keywords.toLowerCase().contains(query),
+              )
               .toList();
     if (visibleQuestions.isEmpty) {
       return const _MessageState(

@@ -135,23 +135,19 @@ class _SolutionScreenState extends State<SolutionScreen> {
               color: const Color(0xFFE4EFE8),
               borderRadius: BorderRadius.circular(24),
             ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: const Row(
               children: [
                 Icon(Icons.lightbulb_rounded, color: AppColors.green, size: 26),
-                SizedBox(height: 12),
-                Text(
-                  '풀이를 확인해 주세요',
-                  style: TextStyle(
-                    color: AppColors.ink,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 21,
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '풀이를 확인해 주세요',
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 21,
+                    ),
                   ),
-                ),
-                SizedBox(height: 5),
-                Text(
-                  '문제와 풀이를 확인해 보세요.',
-                  style: TextStyle(color: Color(0xFF52635B)),
                 ),
               ],
             ),
@@ -194,22 +190,11 @@ class _SolutionScreenState extends State<SolutionScreen> {
             content: widget.solution,
           ),
           const SizedBox(height: 16),
-          TextField(
-            controller: _keywordsController,
-            maxLength: 500,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(
-              labelText: '검색 키워드',
-              hintText: '예: 방정식, 근의 공식',
-              helperText: '쉼표로 구분해 입력하면 문제 목록에서 찾을 수 있어요.',
-              prefixIcon: Icon(Icons.sell_outlined),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 8),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
+                flex: 2,
                 child: _loadingCategories
                     ? const LinearProgressIndicator()
                     : DropdownButtonFormField<int>(
@@ -232,13 +217,29 @@ class _SolutionScreenState extends State<SolutionScreen> {
                             setState(() => _categoryId = value),
                       ),
               ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: '카테고리 추가',
-                onPressed: _loadingCategories ? null : _addCategory,
-                icon: const Icon(Icons.add),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: _keywordsController,
+                  maxLength: 500,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(
+                    labelText: '검색 키워드',
+                    prefixIcon: Icon(Icons.sell_outlined),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
               ),
             ],
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _loadingCategories ? null : _addCategory,
+              icon: const Icon(Icons.add),
+              label: const Text('카테고리 추가'),
+            ),
           ),
           if (_categoryError != null) ...[
             const SizedBox(height: 8),

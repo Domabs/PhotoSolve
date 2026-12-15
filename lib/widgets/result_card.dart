@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../utils/display_text_formatter.dart';
+import 'math_text.dart';
 
 class ResultCard extends StatelessWidget {
   const ResultCard({
@@ -39,8 +40,8 @@ class ResultCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
-        SelectableText(
-          DisplayTextFormatter.format(content),
+        MathText(
+          text: DisplayTextFormatter.format(content),
           style: const TextStyle(
             color: Color(0xFF3F4D46),
             height: 1.7,

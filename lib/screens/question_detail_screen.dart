@@ -4,6 +4,8 @@ import '../models/question_category.dart';
 import '../models/saved_question.dart';
 import '../services/question_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/display_text_formatter.dart';
+import '../widgets/math_text.dart';
 
 class QuestionDetailScreen extends StatefulWidget {
   const QuestionDetailScreen({super.key, required this.question});
@@ -26,6 +28,7 @@ class _QuestionDetailScreenState extends State<QuestionDetailScreen> {
   int? _categoryId;
   bool _loading = true;
   bool _saving = false;
+  bool _editingExplanation = false;
 
   @override
   void initState() {
@@ -143,70 +146,116 @@ class _QuestionDetailScreenState extends State<QuestionDetailScreen> {
             ),
           ),
           const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                '풀이',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _saving
+                    ? null
+                    : () => setState(
+                        () => _editingExplanation = !_editingExplanation,
+                      ),
+                icon: Icon(
+                  _editingExplanation ? Icons.visibility_outlined : Icons.edit,
+                ),
+                label: Text(_editingExplanation ? '미리보기' : '풀이 수정'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_editingExplanation)
+            TextField(
+              controller: _explanationController,
+              minLines: 8,
+              maxLines: 18,
+              enabled: !_saving,
+              textAlignVertical: TextAlignVertical.top,
+              decoration: InputDecoration(
+                hintText: '풀이 내용을 수정해 주세요.',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.all(18),
+              ),
+            )
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: MathText(
+                text: DisplayTextFormatter.format(_explanationController.text),
+                style: const TextStyle(
+                  color: Color(0xFF3F4D46),
+                  height: 1.7,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          const SizedBox(height: 20),
           if (_loading)
             const LinearProgressIndicator()
           else
-            DropdownButtonFormField<int>(
-              initialValue: _categoryId,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: '카테고리',
-                border: OutlineInputBorder(),
-              ),
-              hint: const Text('카테고리 선택'),
-              items: [
-                const DropdownMenuItem<int>(value: null, child: Text('미분류')),
-                ..._categories.map(
-                  (category) => DropdownMenuItem<int>(
-                    value: category.id,
-                    child: Text(category.name),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _categoryId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: '카테고리',
+                      border: OutlineInputBorder(),
+                    ),
+                    hint: const Text('카테고리 선택'),
+                    items: [
+                      const DropdownMenuItem<int>(
+                        value: null,
+                        child: Text('미분류'),
+                      ),
+                      ..._categories.map(
+                        (category) => DropdownMenuItem<int>(
+                          value: category.id,
+                          child: Text(category.name),
+                        ),
+                      ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _categoryId = value),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: _keywordsController,
+                    maxLength: 500,
+                    enabled: !_saving,
+                    decoration: const InputDecoration(
+                      labelText: '검색 키워드',
+                      prefixIcon: Icon(Icons.sell_outlined),
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
               ],
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() => _categoryId = value),
             ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _keywordsController,
-            maxLength: 500,
-            enabled: !_saving,
-            decoration: const InputDecoration(
-              labelText: '검색 키워드',
-              hintText: '예: 방정식, 근의 공식',
-              helperText: '쉼표로 구분해 입력해 주세요.',
-              prefixIcon: Icon(Icons.sell_outlined),
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            '풀이',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _explanationController,
-            minLines: 8,
-            maxLines: 18,
-            enabled: !_saving,
-            textAlignVertical: TextAlignVertical.top,
-            decoration: InputDecoration(
-              hintText: '풀이 내용을 수정해 주세요.',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(18),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.all(18),
-            ),
-          ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _saving ? null : _save,
