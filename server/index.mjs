@@ -9,6 +9,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const uploadDirectory = path.join(here, 'uploads');
 const host = process.env.HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 8787);
+const dbHost = process.env.DB_HOST ?? '127.0.0.1';
+const dbSocketPath = process.env.DB_SOCKET_PATH?.trim();
+const isLocalDbHost = ['localhost', '127.0.0.1', '::1'].includes(dbHost);
 const apiKey = process.env.OPENAI_API_KEY;
 const model = process.env.OPENAI_MODEL;
 const maxBodyBytes = 11 * 1024 * 1024;
@@ -27,8 +30,11 @@ const imageExtensions = {
 };
 
 const pool = mysql.createPool({
-  host: process.env.DB_HOST ?? '127.0.0.1',
-  port: Number(process.env.DB_PORT ?? 3306),
+  ...(dbSocketPath
+    ? { socketPath: dbSocketPath }
+    : { host: dbHost, port: Number(process.env.DB_PORT ?? 3306) }),
+  // 로컬 개발 DB만 TLS 없는 루프백 연결에서 인증 키 교환을 허용
+  ...(!dbSocketPath && isLocalDbHost ? { allowPublicKeyRetrieval: true } : {}),
   user: process.env.DB_USER ?? 'root',
   password: process.env.DB_PASSWORD ?? '',
   database: process.env.DB_NAME ?? 'photosolve',
@@ -174,44 +180,62 @@ async function askModel(image, mimeType, prompt = '') {
     error.status = 503;
     throw error;
   }
-  const upstream = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${apiKey}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      instructions: '사진 속 문제를 정확히 풀이해. 사용자의 추가 요청이 있으면 풀이 방식과 설명 수준에 반영해. 사진에서 읽을 수 없는 내용은 추측하지 말고 밝혀 줘. 별도 요청이 없으면 한국어로 자연스럽게 답하고, 인사나 불필요한 안내, 마크다운 강조 기호는 넣지 마. 수식은 인라인은 \\(...\\), 별도 줄 수식은 \\[...\\] 형식으로 감싸. 이미 풀려 있는 문제라면 정답을 확인하고 틀린 부분과 이유를 설명해.',
+  let upstream;
+  try {
+    upstream = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        instructions: '사진 속 문제를 정확히 풀이해. 사용자의 추가 요청이 있으면 풀이 방식과 설명 수준에 반영해. 사진에서 읽을 수 없는 내용은 추측하지 말고 밝혀 줘. 별도 요청이 없으면 한국어로 자연스럽게 답하고, 인사나 불필요한 안내, 마크다운 강조 기호는 넣지 마. 수식은 인라인은 \\(...\\), 별도 줄 수식은 \\[...\\] 형식으로 감싸. 이미 풀려 있는 문제라면 정답을 확인하고 틀린 부분과 이유를 설명해.',
 
-      input: [{
-        role: 'user',
-        content: [
-          { type: 'input_text', text: '사진에서 확인되는 내용만 바탕으로 자연스럽게 풀이해 줘.' },
-          ...(prompt ? [{ type: 'input_text', text: `사용자의 추가 풀이 요청: ${prompt}` }] : []),
-          {
-            type: 'input_image',
-            image_url: `data:${mimeType};base64,${image.toString('base64')}`,
-            detail: 'high',
-          },
-        ],
-      }],
-      max_output_tokens: 1600,
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  const data = await upstream.json().catch(() => ({}));
-  if (!upstream.ok) {
-    console.error('OpenAI request failed with status', upstream.status);
-    const error = new Error('AI 풀이 요청에 실패했어요. 모델과 API 사용량 설정을 확인해 주세요.');
+        input: [{
+          role: 'user',
+          content: [
+            { type: 'input_text', text: '사진에서 확인되는 내용만 바탕으로 자연스럽게 풀이해 줘.' },
+            ...(prompt ? [{ type: 'input_text', text: `사용자의 추가 풀이 요청: ${prompt}` }] : []),
+            {
+              type: 'input_image',
+              image_url: `data:${mimeType};base64,${image.toString('base64')}`,
+              detail: 'high',
+            },
+          ],
+        }],
+        max_output_tokens: 1600,
+      }),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (cause) {
+    console.error(
+      'OpenAI connection failed:',
+      cause?.name ?? 'Error',
+      cause?.cause?.code ?? cause?.message ?? 'Unknown connection error',
+    );
+    const error = new Error('AI 서버에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
     error.status = 502;
     throw error;
   }
-  const solution = (data.output ?? [])
-    .filter((item) => item.type === 'message')
-    .flatMap((item) => item.content ?? [])
-    .filter((item) => item.type === 'output_text')
-    .map((item) => item.text ?? '')
+  const data = await upstream.json().catch(() => ({}));
+  if (!upstream.ok) {
+    const detail = data?.error?.message;
+    console.error('OpenAI request failed:', upstream.status, data?.error?.code ?? '', detail ?? 'No error detail');
+    const error = new Error(
+      typeof detail === 'string' && detail
+        ? `AI 풀이 요청 실패: ${detail}`
+        : 'AI 풀이 요청에 실패했어요. 모델과 API 사용량 설정을 확인해 주세요.',
+    );
+    error.status = 502;
+    throw error;
+  }
+  const outputItems = Array.isArray(data.output) ? data.output : [];
+  const solution = outputItems
+    .filter((item) => item?.type === 'message')
+    .flatMap((item) => Array.isArray(item.content) ? item.content : [])
+    .filter((item) => item?.type === 'output_text')
+    .map((item) => typeof item.text === 'string' ? item.text : '')
     .join('\n')
     .trim();
   if (!solution) {
@@ -363,9 +387,31 @@ async function handleRequest(request, response) {
   }
   if (categoryMatch && request.method === 'DELETE') {
     const id = Number(categoryMatch[1]);
-    const [result] = await pool.execute('DELETE FROM categories WHERE id = ?', [id]);
-    if (!result.affectedRows) return sendJson(response, 404, { error: '카테고리를 찾을 수 없어요.' });
-    return sendJson(response, 200, { deleted: true });
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [categories] = await connection.execute(
+        'SELECT id FROM categories WHERE id = ? FOR UPDATE',
+        [id],
+      );
+      if (!categories.length) {
+        await connection.rollback();
+        return sendJson(response, 404, { error: '카테고리를 찾을 수 없어요.' });
+      }
+      // 연결된 문제를 먼저 미분류(NULL)로 바꾸고 카테고리를 삭제
+      await connection.execute(
+        'UPDATE questions SET category_id = NULL WHERE category_id = ?',
+        [id],
+      );
+      await connection.execute('DELETE FROM categories WHERE id = ?', [id]);
+      await connection.commit();
+      return sendJson(response, 200, { deleted: true });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 
   // 새 카테고리 추가 (마지막에)
@@ -531,7 +577,12 @@ async function handleRequest(request, response) {
 // 오류처리
 const server = createServer((request, response) => {
   void handleRequest(request, response).catch((error) => {
-    console.error('Request failed:', error.code ?? error.name ?? 'Error');
+    console.error(
+      'Request failed:',
+      error.name ?? 'Error',
+      error.code ?? '',
+      error.message ?? 'No error message',
+    );
     if (!response.headersSent) {
       sendJson(response, error.status ?? 500, {
         error: error.status ? error.message : '요청을 처리하지 못했어요. 서버 설정을 확인해 주세요.',

@@ -72,11 +72,14 @@ class MathText extends StatelessWidget {
       spans.add(
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
-          child: Math.tex(
-            formula,
-            mathStyle: MathStyle.text,
-            textStyle: style,
-            onErrorFallback: (_) => Text(match.group(0) ?? '', style: style),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Math.tex(
+              formula,
+              mathStyle: MathStyle.text,
+              textStyle: style,
+              onErrorFallback: (_) => Text(match.group(0) ?? '', style: style),
+            ),
           ),
         ),
       );
