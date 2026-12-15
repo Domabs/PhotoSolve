@@ -17,6 +17,7 @@ class SolveService {
   Future<String> solveImage({
     required String imagePath,
     required String mimeType,
+    String prompt = '',
   }) async {
     if (!ApiConfig.isAllowed) throw Exception('풀이 서버 주소를 확인해 주세요.');
 
@@ -38,6 +39,7 @@ class SolveService {
           body: jsonEncode({
             'image': base64Encode(await file.readAsBytes()),
             'mimeType': normalizedMimeType,
+            'prompt': prompt.trim(),
           }),
         )
         .timeout(const Duration(seconds: 70));
