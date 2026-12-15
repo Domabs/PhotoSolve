@@ -3,10 +3,16 @@ import 'package:flutter_math_fork/flutter_math.dart';
 
 /// LaTeX 명령 flutter_math 패키지가 받아서 처리함
 class MathText extends StatelessWidget {
-  const MathText({super.key, required this.text, required this.style});
+  const MathText({
+    super.key,
+    required this.text,
+    required this.style,
+    this.maxLines,
+  });
 
   final String text;
   final TextStyle style;
+  final int? maxLines;
 
   static final _displayMath = RegExp(r'\\\[(.*?)\\\]', dotAll: true);
   static final _inlineMath = RegExp(r'\\\((.*?)\\\)', dotAll: true);
@@ -83,6 +89,7 @@ class MathText extends StatelessWidget {
     return SelectableText.rich(
       TextSpan(style: style, children: spans),
       style: style,
+      maxLines: maxLines,
     );
   }
 }

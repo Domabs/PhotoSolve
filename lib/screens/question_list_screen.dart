@@ -4,8 +4,10 @@ import '../models/question_category.dart';
 import '../models/saved_question.dart';
 import '../services/question_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/display_text_formatter.dart';
 import 'category_manager_screen.dart';
 import 'question_detail_screen.dart';
+import '../widgets/math_text.dart';
 
 class QuestionListScreen extends StatefulWidget {
   const QuestionListScreen({super.key});
@@ -195,6 +197,13 @@ class _QuestionListScreenState extends State<QuestionListScreen> {
           final question = visibleQuestions[index];
           final categoryName = question.categoryName ?? '미분류';
           final keywords = question.keywords.trim();
+          final explanationPreview =
+              DisplayTextFormatter.format(
+                question.explanation,
+              ).replaceAllMapped(
+                RegExp(r'\\\[(.*?)\\\]', dotAll: true),
+                (match) => r'\(' + (match.group(1) ?? '') + r'\)',
+              );
           return Card(
             clipBehavior: Clip.antiAlias,
             child: ListTile(
@@ -219,10 +228,14 @@ class _QuestionListScreenState extends State<QuestionListScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text(
-                question.explanation,
+              subtitle: MathText(
+                text: explanationPreview,
                 maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF52615A),
+                  fontSize: 14,
+                  height: 1.35,
+                ),
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _openQuestion(question),
